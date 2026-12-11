@@ -33,6 +33,7 @@ from app.core.clients.proxy import (
     _codex_session_synthesis_enabled,
     _ensure_responses_websocket_beta_header,
     apply_codex_session_headers,
+    apply_codex_response_exclusion_headers,
     CODEX_INSTALLATION_ID_HEADER,
     ProxyResponseError,
     _normalize_non_native_upstream_fingerprint,
@@ -447,6 +448,7 @@ def _build_upstream_websocket_headers(
         # Same per-account session/thread derivation as the HTTP egress, so a
         # direct-WS downstream session never leaks one id across accounts.
         apply_codex_session_headers(headers, account_id)
+        apply_codex_response_exclusion_headers(headers)
     return headers
 
 

@@ -858,6 +858,29 @@ def apply_codex_routing_hint_header(
     headers["x-codex-routing-hint"] = value
 
 
+# Response trimming the CLI negotiates by default since 0.174 (core client.rs
+# ``build_responses_headers`` / ``with_default_stream_exclusions``): no echoed
+# tool catalog or per-item usage attribution, and a leaner event stream.
+_CODEX_EXCLUDE_HEADER = "x-codex-exclude"
+_CODEX_EXCLUDE_DEFAULT = "tools,usage.attribution"
+_CODEX_EXCLUDE_STREAM_FIELDS_HEADER = "x-codex-exclude-stream-fields"
+_CODEX_EXCLUDE_STREAM_FIELDS_DEFAULT = "delta.sequence_number,reasoning.added.encrypted_content"
+
+
+def apply_codex_response_exclusion_headers(headers: dict[str, str]) -> None:
+    """Fill in the CLI's default response-trimming headers on a responses egress.
+
+    The CLI sends both on every responses request. A value forwarded from the
+    client is its own negotiation and is left alone, mirroring the CLI where an
+    explicit exclusion wins over the default.
+    """
+    lowered = {key.lower() for key in headers}
+    if _CODEX_EXCLUDE_HEADER not in lowered:
+        headers[_CODEX_EXCLUDE_HEADER] = _CODEX_EXCLUDE_DEFAULT
+    if _CODEX_EXCLUDE_STREAM_FIELDS_HEADER not in lowered:
+        headers[_CODEX_EXCLUDE_STREAM_FIELDS_HEADER] = _CODEX_EXCLUDE_STREAM_FIELDS_DEFAULT
+
+
 def _is_native_codex_user_agent(user_agent: str | None) -> bool:
     if not user_agent:
         return False
@@ -3063,6 +3086,7 @@ async def _stream_responses_with_session(
             apply_codex_routing_hint_header(
                 upstream_headers, payload_dict.get("model"), payload_dict.get("service_tier")
             )
+            apply_codex_response_exclusion_headers(upstream_headers)
         method = "GET"
     else:
         upstream_headers = _build_upstream_headers(headers, access_token, account_id)
@@ -3071,6 +3095,7 @@ async def _stream_responses_with_session(
             apply_codex_routing_hint_header(
                 upstream_headers, payload_dict.get("model"), payload_dict.get("service_tier")
             )
+            apply_codex_response_exclusion_headers(upstream_headers)
         method = "POST"
     upstream_headers = apply_codex_installation_headers(upstream_headers, codex_installation_id)
     remaining_request_timeout = _remaining_total_timeout(
@@ -3347,6 +3372,7 @@ async def _stream_responses_with_session(
             apply_codex_routing_hint_header(
                 upstream_headers, payload_dict.get("model"), payload_dict.get("service_tier")
             )
+            apply_codex_response_exclusion_headers(upstream_headers)
         upstream_headers = apply_codex_installation_headers(upstream_headers, codex_installation_id)
         method = "POST"
         remaining_request_timeout = _remaining_total_timeout(
@@ -3948,6 +3974,7 @@ class _CompactCommandTransport:
             apply_codex_routing_hint_header(
                 upstream_headers, payload_dict.get("model"), payload_dict.get("service_tier")
             )
+            apply_codex_response_exclusion_headers(upstream_headers)
         try:
             validate_compact_input_wire_budget(payload_dict)
         except ClientPayloadError as exc:

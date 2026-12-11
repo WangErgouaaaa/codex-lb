@@ -360,6 +360,12 @@ async def test_compact_responses_uses_codex_client_when_route_is_resolved(route:
     assert client.calls[0]["headers"]["x-client-request-id"] == client.calls[0]["headers"]["thread-id"]
     # Routing hint always mirrors the outbound payload's model slug.
     assert client.calls[0]["headers"]["x-codex-routing-hint"] == "model=gpt-5.2"
+    # Default response-trimming headers the CLI sends since 0.174.
+    assert client.calls[0]["headers"]["x-codex-exclude"] == "tools,usage.attribution"
+    assert (
+        client.calls[0]["headers"]["x-codex-exclude-stream-fields"]
+        == "delta.sequence_number,reasoning.added.encrypted_content"
+    )
     assert trace.endpoint_id == "ep_1"
 
 
@@ -570,6 +576,12 @@ async def test_stream_responses_uses_codex_client_when_route_is_resolved(route: 
     assert client.calls[0]["url"].endswith("/backend-api/codex/responses")
     assert client.calls[0]["buffer_response"] is False
     assert client.calls[0]["headers"]["x-codex-routing-hint"] == "model=gpt-5.2"
+    # Default response-trimming headers the CLI sends since 0.174.
+    assert client.calls[0]["headers"]["x-codex-exclude"] == "tools,usage.attribution"
+    assert (
+        client.calls[0]["headers"]["x-codex-exclude-stream-fields"]
+        == "delta.sequence_number,reasoning.added.encrypted_content"
+    )
     assert trace.endpoint_id == "ep_1"
 
 
@@ -709,6 +721,12 @@ async def test_stream_responses_websocket_transport_uses_codex_client_when_route
     assert client.calls[0]["url"].startswith("wss://")
     assert client.calls[0]["route"] is route
     assert '"type":"response.create"' in str(client.websocket.sent[0])
+    # Default response-trimming headers the CLI sends since 0.174.
+    assert client.calls[0]["headers"]["x-codex-exclude"] == "tools,usage.attribution"
+    assert (
+        client.calls[0]["headers"]["x-codex-exclude-stream-fields"]
+        == "delta.sequence_number,reasoning.added.encrypted_content"
+    )
     assert trace.endpoint_id == "ep_1"
 
 
@@ -777,6 +795,12 @@ async def test_stream_responses_routed_auto_websocket_426_falls_back_to_http(
     assert events == ['data: {"type":"response.completed","response":{"id":"resp_1"}}\n\n']
     assert [call["transport"] for call in client.calls] == ["websocket", "http"]
     assert client.calls[1]["method"] == "POST"
+    # Default response-trimming headers the CLI sends since 0.174.
+    assert client.calls[1]["headers"]["x-codex-exclude"] == "tools,usage.attribution"
+    assert (
+        client.calls[1]["headers"]["x-codex-exclude-stream-fields"]
+        == "delta.sequence_number,reasoning.added.encrypted_content"
+    )
 
 
 @pytest.mark.asyncio

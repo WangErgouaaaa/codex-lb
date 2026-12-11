@@ -231,6 +231,19 @@ def test_websocket_connect_preserves_canonical_installation_header_after_filteri
     assert turn_metadata["installation_id"] == "acct-canonical"
 
 
+def test_direct_websocket_builder_fills_response_exclusion_headers():
+    from app.core.clients.proxy_websocket import _build_upstream_websocket_headers
+
+    inbound = {"User-Agent": "codex_cli_rs/0.142.0", "x-codex-exclude": "tools"}
+    with patch.object(proxy_module.get_codex_version_cache(), "cached_version_or_default", return_value="0.142.0"):
+        headers = _build_upstream_websocket_headers(inbound, "tok", "acct-1")
+
+    # Defaults are synthesized on the handshake; an explicit client exclusion
+    # is its own negotiation and survives untouched.
+    assert headers["x-codex-exclude"] == "tools"
+    assert headers["x-codex-exclude-stream-fields"] == "delta.sequence_number,reasoning.added.encrypted_content"
+
+
 def test_non_native_request_strips_x_stainless_sdk_headers():
     # Regression for the Codex P2 finding: OpenAI SDKs attach an x-stainless-*
     # header family the API layer treats as an OpenAI SDK signal. Installing the
@@ -516,3 +529,54 @@ def test_routing_hint_without_model_leaves_headers_untouched():
     headers = {"X-Codex-Routing-Hint": "model=old"}
     apply_codex_routing_hint_header(headers, None)
     assert headers == {"X-Codex-Routing-Hint": "model=old"}
+
+
+def test_response_exclusion_headers_fill_empty_dict():
+    from app.core.clients.proxy import apply_codex_response_exclusion_headers
+
+    headers: dict[str, str] = {}
+    apply_codex_response_exclusion_headers(headers)
+    assert headers == {
+        "x-codex-exclude": "tools,usage.attribution",
+        "x-codex-exclude-stream-fields": "delta.sequence_number,reasoning.added.encrypted_content",
+    }
+
+
+def test_response_exclusion_headers_preserve_explicit_client_values():
+    from app.core.clients.proxy import apply_codex_response_exclusion_headers
+
+    headers = {
+        "X-Codex-Exclude": "tools",
+        "x-codex-exclude-stream-fields": "delta.sequence_number",
+        "other": "kept",
+    }
+    apply_codex_response_exclusion_headers(headers)
+
+    # An explicit client value is that client's own negotiation: no rewrite,
+    # no lowercase duplicate, unrelated keys untouched.
+    assert headers == {
+        "X-Codex-Exclude": "tools",
+        "x-codex-exclude-stream-fields": "delta.sequence_number",
+        "other": "kept",
+    }
+
+
+def test_response_exclusion_headers_fill_only_the_missing_header():
+    from app.core.clients.proxy import apply_codex_response_exclusion_headers
+
+    headers = {"x-codex-exclude": "tools"}
+    apply_codex_response_exclusion_headers(headers)
+
+    assert headers["x-codex-exclude"] == "tools"
+    assert headers["x-codex-exclude-stream-fields"] == "delta.sequence_number,reasoning.added.encrypted_content"
+
+
+def test_response_exclusion_headers_absent_from_shared_http_builder():
+    # The shared HTTP builder also serves /transcribe and /files; the real CLI
+    # only sends the exclusion pair on responses requests.
+    with patch.object(proxy_module.get_codex_version_cache(), "cached_version_or_default", return_value="0.142.0"):
+        headers = _build_upstream_headers({}, "tok", "acct-1", accept="application/json")
+
+    lowered = _lower_keys(headers)
+    assert "x-codex-exclude" not in lowered
+    assert "x-codex-exclude-stream-fields" not in lowered
